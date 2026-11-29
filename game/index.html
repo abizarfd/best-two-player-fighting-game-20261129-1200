@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pasar Malam Brawl — Rina vs Budi</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #14101c; height: 100%; }
+  body { display: flex; align-items: center; justify-content: center; font-family: sans-serif; }
+  #wrap { text-align: center; }
+  canvas { display: block; width: min(1280px, 100vw); height: auto; background: #1d3557; }
+  #load-error { color: #ff6b6b; min-height: 1.2em; font-size: 14px; }
+  #help { color: #b8b0c8; font-size: 13px; margin-top: 6px; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game" width="1280" height="720"></canvas>
+  <div id="load-error"></div>
+  <div id="help">P1: A/D move · W jump · S block · F jab · G kick · H heavy · T special &nbsp;|&nbsp; P2: ←/→ move · ↑ jump · ↓ block · , jab · . kick · / heavy · M special</div>
+</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
