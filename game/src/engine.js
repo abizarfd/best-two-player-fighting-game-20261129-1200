@@ -50,17 +50,17 @@ function spawnSparks(e, x, y, color, n, power) {
       x, y,
       vx: Math.cos(a) * speed, vy: Math.sin(a) * speed - 1.5,
       life: 14 + Math.floor(Math.random() * 10), maxLife: 24,
-      color, size: 3 + Math.random() * 5,
+      color, size: 5 + Math.random() * 6,
     });
   }
 }
 
 function spawnRing(e, x, y, color) {
-  e.particles.push({ x, y, vx: 0, vy: 0, life: 18, maxLife: 18, color, size: 10, ring: true });
+  e.particles.push({ x, y, vx: 0, vy: 0, life: 18, maxLife: 18, color, size: 30, ring: true });
 }
 
 function showBanner(e, text, sub, frames) {
-  e.banner = { text, sub: sub || '', frames, maxFrames: frames };
+  e.banner = { text, sub: sub || '', frames, maxFrames: frames, age: 0 };
 }
 
 function startRound(e) {
@@ -140,6 +140,7 @@ export function stepEngine(e, input) {
   e.frame++;
   if (e.banner) {
     e.banner.frames--;
+    e.banner.age++;
     if (e.banner.frames <= 0) e.banner = null;
   }
   if (e.shake > 0) e.shake *= 0.88;
@@ -258,6 +259,51 @@ export function stepEngine(e, input) {
   input.consumePresses();
 }
 
+// ---- scripted self-test (drives the real engine with fake inputs) ---------
+// ?selftest=1 in the browser runs a full scripted match in one go and
+// reports the outcome: P1 walks in and attacks, P2 blocks half the time.
+// Used by the headless check to prove a round can end with a winner.
+export function runSelfTest() {
+  const e = createEngine();
+  const mkPlayer = () => ({
+    left: false, right: false, jump: false, block: false,
+    pressed: { jab: false, kick: false, heavy: false, special: false },
+  });
+  const input = {
+    players: [mkPlayer(), mkPlayer()],
+    startPressed: true, restartPressed: false, click: null,
+    consumePresses() {
+      for (const p of this.players) {
+        p.pressed.jab = false; p.pressed.kick = false;
+        p.pressed.heavy = false; p.pressed.special = false;
+      }
+      this.startPressed = false; this.restartPressed = false; this.click = null;
+    },
+  };
+  stepEngine(e, input); // TITLE -> INTRO
+  let frames = 0;
+  let hits = 0;
+  let prevHp1 = e.fighters[1].health;
+  while (e.matchWinner < 0 && frames < 30000) {
+    frames++;
+    const a = e.fighters[0];
+    const b = e.fighters[1];
+    const p1 = input.players[0];
+    const p2 = input.players[1];
+    p1.right = a.x < b.x - 90;
+    p1.left = false;
+    if (Math.abs(a.x - b.x) < 150) {
+      if (frames % 30 === 0) p1.pressed.kick = true;
+      else if (frames % 30 === 15) p1.pressed.jab = true;
+    }
+    p2.block = frames % 120 < 60;
+    stepEngine(e, input);
+    if (e.fighters[1].health < prevHp1) { hits++; prevHp1 = e.fighters[1].health; }
+    if (e.phase === Phase.MATCH_END) break;
+  }
+  return `frames=${frames} hits=${hits} winner=${e.matchWinner} rounds=${e.fighters[0].roundsWon}-${e.fighters[1].roundsWon} hp=${e.fighters[0].health}/${e.fighters[1].health} timer=${e.timerSeconds}`;
+}
+
 // ---- staged states for screenshots (see shots.js) -------------------------
 // The engine can be frozen into a readable mid-fight pose: both fighters
 // visible, health bars part-drained, a spark in the air. Used by ?shot=.
@@ -277,26 +323,43 @@ export function stageFight(e, opts) {
   a.x = opts.xA ?? 520; a.y = GROUND_Y;
   b.x = opts.xB ?? 700; b.y = GROUND_Y;
   a.facingRight = true; b.facingRight = false;
+  // Staged poses are set directly, not eased toward: the engine is frozen
+  // for the photograph, so the easing in stepFighter never runs.
+  const POSES = {
+    kick: { lean: 0.45, armOut: 0.4, legOut: 1, crouch: 0 },
+    hit: { lean: -0.7, armOut: 0.4, legOut: 0, crouch: 0 },
+    block: { lean: -0.2, armOut: 0.35, legOut: 0, crouch: 0.55 },
+    special: { lean: 0.45, armOut: 1, legOut: 0.2, crouch: 0 },
+    win: { lean: 0.2, armOut: 0.9, legOut: 0, crouch: 0 },
+  };
   if (opts.pose === 'ko') {
     b.health = 0;
     b.state = FighterState.KO; b.stateFrame = 30;
     a.state = FighterState.WIN; a.stateFrame = 20;
+    a.pose = { ...POSES.win };
     e.phase = Phase.ROUND_END; e.phaseFrame = 40;
     e.roundWinner = 0;
     showBanner(e, 'K.O.!', 'RINA TAKES ROUND 2', 9999);
-    spawnSparks(e, b.x, b.y - 60, '#ffd166', 20, 8);
+    e.banner.age = 99; // pop-in already finished for the photograph
+    spawnSparks(e, b.x, b.y - 60, '#ffd166', 24, 9);
   } else if (opts.pose === 'special') {
     b.meter = MAX_METER;
     b.state = FighterState.ATTACK; b.move = 'special'; b.moveFrame = 12; b.stateFrame = 12;
+    b.pose = { ...POSES.special };
     a.state = FighterState.BLOCK; a.stateFrame = 10;
-    spawnSparks(e, a.x + 40, a.y - 110, b.def.specialColor, 22, 9);
+    a.pose = { ...POSES.block };
+    spawnSparks(e, a.x + 40, a.y - 110, b.def.specialColor, 26, 10);
     spawnRing(e, a.x + 40, a.y - 110, b.def.specialColor);
     showBanner(e, 'KRUPUK BADAI!', 'BUDI UNLEASHES HIS SPECIAL', 9999);
+    e.banner.age = 99;
   } else {
     // Mid-swing: Rina's kick is connecting, Budi is reeling.
     a.state = FighterState.ATTACK; a.move = 'kick'; a.moveFrame = 9; a.stateFrame = 9;
+    a.pose = { ...POSES.kick };
     b.state = FighterState.HIT; b.stateFrame = 4; b.hitstunLeft = 15;
-    spawnSparks(e, b.x - 40, b.y - 110, '#ffe66d', 14, 6);
+    b.pose = { ...POSES.hit };
+    spawnSparks(e, b.x - 40, b.y - 110, '#ffe66d', 24, 8);
+    spawnRing(e, b.x - 40, b.y - 110, '#ffe66d');
   }
   return e;
 }

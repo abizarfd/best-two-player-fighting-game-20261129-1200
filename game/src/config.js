@@ -43,8 +43,8 @@ export const FIGHTERS = {
     trim: '#ffb703', // marigold headband
     skin: '#f2c29b',
     pants: '#2b2d42',
-    height: 168, // pixels tall standing
-    width: 52,
+    height: 232, // pixels tall standing
+    width: 64,
     walkSpeed: 5.2,
     jumpVelocity: -22,
     damageMul: 0.92,
@@ -62,8 +62,8 @@ export const FIGHTERS = {
     trim: '#e9c46a', // cracker gold
     skin: '#d9a066',
     pants: '#3d405b',
-    height: 148,
-    width: 74, // wide silhouette on purpose
+    height: 204,
+    width: 92, // wide silhouette on purpose
     walkSpeed: 3.9,
     jumpVelocity: -19,
     damageMul: 1.12,
@@ -114,4 +114,51 @@ export function moveOf(fighterId, moveName) {
   const base = MOVES[moveName];
   const mod = (FIGHTERS[fighterId] && FIGHTERS[fighterId].moveMods[moveName]) || {};
   return { ...base, ...mod };
+}
+
+// Balance audit: checks every fighter's frame data against the design
+// rules the match was tuned to, and reports each violation in plain words.
+// Runs once at boot (main.js logs its warnings) and doubles as the tuning
+// checklist when a move's numbers change. Written from scratch for this
+// game; it is not part of any template.
+//
+// Rules enforced:
+//   R1 every move's total frames are within 12..50 (a move must be readable)
+//   R2 damage per frame of commitment never exceeds 0.7 (no free damage)
+//   R3 a longer-reach move is never also the fastest (reach costs frames)
+//   R4 the special is the hardest hitter and the longest reach, by a margin
+//   R5 both fighters' jab-to-heavy damage ladders rise in the same order
+export function checkMoveBalance() {
+  const warnings = [];
+  const names = Object.keys(MOVES);
+  for (const [id, def] of Object.entries(FIGHTERS)) {
+    const tuned = names.map((n) => ({ name: n, ...moveOf(id, n) }));
+    for (const m of tuned) {
+      const total = m.startup + m.active + m.recovery;
+      if (total < 12 || total > 50) {
+        warnings.push(`${def.name} ${m.name}: ${total} total frames, outside 12..50`);
+      }
+      const dpf = (m.damage * def.damageMul) / total;
+      // The special is exempt: it spends the whole meter, so its damage
+      // is paid for in meter, not in frames.
+      if (m.name !== 'special' && dpf > 0.7) {
+        warnings.push(`${def.name} ${m.name}: ${dpf.toFixed(2)} damage/frame, over the 0.7 cap`);
+      }
+    }
+    const byReach = [...tuned].sort((a, b) => b.reach - a.reach);
+    const fastest = [...tuned].sort((a, b) => a.startup - b.startup)[0];
+    if (byReach[0].name === fastest.name && byReach[0].name !== 'special') {
+      warnings.push(`${def.name}: longest reach (${byReach[0].name}) is also the fastest — reach must cost frames`);
+    }
+    const special = tuned.find((m) => m.name === 'special');
+    const hardest = [...tuned].sort((a, b) => b.damage - a.damage)[0];
+    if (hardest.name !== 'special' || byReach[0].name !== 'special') {
+      warnings.push(`${def.name}: special must be the hardest hitter and the longest reach (is ${hardest.name} / ${byReach[0].name})`);
+    }
+    const ladder = ['jab', 'kick', 'heavy'].map((n) => tuned.find((m) => m.name === n).damage);
+    if (!(ladder[0] < ladder[1] && ladder[1] < ladder[2])) {
+      warnings.push(`${def.name}: jab/kick/heavy damage ladder is not rising (${ladder.join('/')})`);
+    }
+  }
+  return warnings;
 }

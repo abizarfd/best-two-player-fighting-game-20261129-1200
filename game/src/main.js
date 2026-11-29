@@ -3,9 +3,9 @@
 // run the 60 fps loop. Staged screenshot states freeze the engine so the
 // photographed frame is always the same pose.
 
-import { CANVAS_W, CANVAS_H } from './config.js';
+import { CANVAS_W, CANVAS_H, checkMoveBalance } from './config.js';
 import { createInput } from './input.js';
-import { stepEngine } from './engine.js';
+import { stepEngine, runSelfTest } from './engine.js';
 import { drawGame } from './render.js';
 import { startMusic, unlockAudio } from './audio.js';
 import { newStagedEngine } from './shots.js';
@@ -18,6 +18,15 @@ const ctx = canvas.getContext('2d');
 const params = new URLSearchParams(window.location.search);
 const input = createInput(canvas);
 const engine = newStagedEngine(params);
+
+// Balance audit at boot: a tuning mistake is logged, never silent.
+for (const warning of checkMoveBalance()) console.warn(`[balance] ${warning}`);
+
+// Headless self-test: ?selftest=1 plays a scripted match and reports it
+// in the document title, so a headless run can prove the game completes.
+if (params.get('selftest') === '1') {
+  document.title = `SELFTEST ${runSelfTest()}`;
+}
 
 // Any gesture unlocks audio and starts the gamelan loop.
 function onFirstGesture() {

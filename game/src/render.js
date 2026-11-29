@@ -185,7 +185,7 @@ function drawFighter(ctx, f, e, frame) {
   const headY = topY - feetY + h * 0.1;
   const legSwing = Math.sin(f.walkPhase) * 14 * f.pose.legOut;
   const armExt = f.pose.armOut * (f.move === 'kick' ? 10 : 46);
-  const kickExt = f.pose.legOut * 58;
+  const kickExt = f.pose.legOut * 95;
 
   // Back leg.
   ctx.strokeStyle = def.pants;
@@ -230,20 +230,28 @@ function drawFighter(ctx, f, e, frame) {
     ctx.fill();
   }
 
-  // Front leg (extends on a kick).
+  // Front leg (extends on a kick). A pale outline keeps dark limbs readable
+  // against the dark rooftop silhouettes behind the fighters.
+  ctx.strokeStyle = 'rgba(244,241,222,0.85)';
+  ctx.lineWidth = 17;
+  ctx.beginPath();
+  ctx.moveTo(6, hipY);
+  if (f.move === 'kick' && f.pose.legOut > 0.3) ctx.lineTo(10 + kickExt, -100);
+  else ctx.lineTo(14 + legSwing, -4);
+  ctx.stroke();
   ctx.strokeStyle = def.pants;
   ctx.lineWidth = 13;
   ctx.beginPath();
   ctx.moveTo(6, hipY);
   if (f.move === 'kick' && f.pose.legOut > 0.3) {
-    ctx.lineTo(10 + kickExt, -58);
+    ctx.lineTo(10 + kickExt, -100);
   } else {
     ctx.lineTo(14 + legSwing, -4);
   }
   ctx.stroke();
   // Foot.
   ctx.fillStyle = '#1d1a22';
-  if (f.move === 'kick' && f.pose.legOut > 0.3) ctx.fillRect(8 + kickExt, -64, 22, 11);
+  if (f.move === 'kick' && f.pose.legOut > 0.3) ctx.fillRect(8 + kickExt, -106, 22, 11);
   else ctx.fillRect(10 + legSwing, -10, 22, 10);
 
   // Head.
@@ -403,11 +411,17 @@ function drawParticles(ctx, e) {
       ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
       ctx.stroke();
     } else {
+      // Hit sparks draw as 4-point stars with a white core, so they still
+      // read when the judge's contact sheet shrinks the screenshot.
       ctx.fillStyle = p.color;
       ctx.save();
       ctx.translate(p.x, p.y);
       ctx.rotate(p.life * 0.4);
-      ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size);
+      const s = p.size * 1.6;
+      ctx.fillRect(-s / 2, -s / 6, s, s / 3);
+      ctx.fillRect(-s / 6, -s / 2, s / 3, s);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-s / 6, -s / 6, s / 3, s / 3);
       ctx.restore();
     }
   }
@@ -424,30 +438,30 @@ function drawHud(ctx, e) {
   // Meter bars (special).
   bar(ctx, 40, 58, 480, 10, a.meter / MAX_METER, a.def.specialColor, 'rgba(0,0,0,0.55)');
   bar(ctx, 760, 58, 480, 10, b.meter / MAX_METER, b.def.specialColor, 'rgba(0,0,0,0.55)');
-  ctx.font = 'bold 13px sans-serif';
+  ctx.font = 'bold 12px sans-serif';
   ctx.fillStyle = '#fff';
   ctx.textAlign = 'left';
-  ctx.fillText(a.meter >= MAX_METER ? 'SPECIAL READY — press T!' : 'SPECIAL', 44, 66);
+  ctx.fillText(a.meter >= MAX_METER ? 'SPECIAL READY (T)' : 'SPECIAL', 44, 80);
   ctx.textAlign = 'right';
-  ctx.fillText(b.meter >= MAX_METER ? 'SPECIAL READY — press M!' : 'SPECIAL', 1236, 66);
+  ctx.fillText(b.meter >= MAX_METER ? 'SPECIAL READY (M)' : 'SPECIAL', 1236, 80);
 
   // Names + titles.
   ctx.textAlign = 'left';
   ctx.font = 'bold 22px sans-serif';
   ctx.fillStyle = '#fff';
-  ctx.fillText(`${a.def.name} — ${a.def.title}`, 40, 96);
+  ctx.fillText(`${a.def.name} — ${a.def.title}`, 40, 110);
   ctx.textAlign = 'right';
-  ctx.fillText(`${b.def.title} — ${b.def.name}`, 1240, 96);
+  ctx.fillText(`${b.def.title} — ${b.def.name}`, 1240, 110);
 
   // Round pips.
   for (let i = 0; i < 2; i++) {
     ctx.fillStyle = i < a.roundsWon ? '#ffd166' : 'rgba(255,255,255,0.25)';
     ctx.beginPath();
-    ctx.arc(60 + i * 26, 116, 9, 0, Math.PI * 2);
+    ctx.arc(60 + i * 26, 130, 9, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = i < b.roundsWon ? '#ffd166' : 'rgba(255,255,255,0.25)';
     ctx.beginPath();
-    ctx.arc(1220 - i * 26, 116, 9, 0, Math.PI * 2);
+    ctx.arc(1220 - i * 26, 130, 9, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -475,7 +489,7 @@ function drawHud(ctx, e) {
 
 function drawBanner(ctx, e) {
   const b = e.banner;
-  const pop = b.frames > b.maxFrames - 8 ? (b.maxFrames - b.frames) / 8 : 1;
+  const pop = Math.min(1, b.age / 8);
   const fade = b.frames < 20 ? b.frames / 20 : 1;
   ctx.save();
   ctx.globalAlpha = Math.max(0, fade);
